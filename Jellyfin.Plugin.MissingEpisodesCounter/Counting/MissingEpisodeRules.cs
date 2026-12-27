@@ -32,7 +32,7 @@ internal static class MissingEpisodeRules
     /// <param name="missingIds">The provider ids of <paramref name="missing"/>.</param>
     /// <param name="availableIds">The provider ids of <paramref name="available"/>.</param>
     /// <returns>The counts.</returns>
-    public static MissingEpisodeCounts CountUnwatched(
+    public static SeasonCounts CountUnwatched(
         IReadOnlyCollection<MissingEpisode> missing,
         IReadOnlyCollection<AvailableEpisode> available,
         IEnumerable<EpisodeProviderId> missingIds,
@@ -56,7 +56,7 @@ internal static class MissingEpisodeRules
             .GroupBy(entries => (entries.Key.SeriesKey, entries.Key.Season))
             .ToDictionary(season => season.Key, season => season.Count());
 
-        return new MissingEpisodeCounts(bySeason);
+        return new SeasonCounts(bySeason);
     }
 
     private static HashSet<Guid> FindPresentUnderAnotherNumber(

@@ -2,8 +2,9 @@
  * Missing Episodes Counter: the part in the web interface.
  *
  * Seasons and series with unwatched missing episodes get a badge of their own: the number of all
- * unwatched episodes, orange when some of them are there, red when none is. Everywhere else
- * Jellyfin's badge stays, only that it shows the number instead of "99+".
+ * unwatched episodes, orange when some of them are there, red when none is. Those that have an
+ * episode in more than one file get one as well, in Jellyfin's blue, because Jellyfin counts the
+ * files. Everywhere else Jellyfin's badge stays, only that it shows the number instead of "99+".
  *
  * Nothing of Jellyfin's is removed or rebuilt, only hidden by a style. Some pages are drawn by
  * React, which fails when an element it made is gone. If this script stops working, the page looks
@@ -31,6 +32,9 @@
         de: (available, missing) => `${available} da, ${missing} fehlen`
     };
 
+    const CHECK_MARK = '<svg class="indicatorIcon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
+        + '<path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>';
+
     const STYLES = `
         [${STATE}="pending"] :is(.countIndicator, .playedIndicator):not(.${BADGE}) { visibility: hidden; }
         [${STATE}="counted"] :is(.countIndicator, .playedIndicator):not(.${BADGE}) { display: none !important; }
@@ -46,9 +50,11 @@
         }
         .${BADGE}-some { background: #c65d00; }
         .${BADGE}-all { background: #c33; }
+        .${BADGE}.playedIndicator { padding: 0; font-size: 80%; }
+        .${BADGE} svg { width: 1.6em; height: 1.6em; font-size: 1em; }
     `;
 
-    /** @type {Map<string, {available: number, missing: number, time: number, round: number}>} */
+    /** @type {Map<string, {available: number, missing: number, extraFiles: number, time: number, round: number}>} */
     const counts = new Map();
     const wanted = new Set();
     const requested = new Set();
@@ -155,6 +161,22 @@
         }
     }
 
+    /** Fills the badge. Without a missing episode it looks like Jellyfin's own, in the colors of the theme. */
+    function fill(badge, { available, missing }) {
+        const unwatched = available + missing;
+        const kinds = missing > 0
+            ? [`${BADGE}-${available > 0 ? 'some' : 'all'}`]
+            : [unwatched > 0 ? 'countIndicator' : 'playedIndicator'];
+
+        badge.className = ['indicator', BADGE, ...kinds].join(' ');
+        badge.title = missing > 0 ? badgeText(available, missing) : '';
+        if (unwatched > 0) {
+            setText(badge, String(unwatched));
+        } else if (!badge.querySelector('svg')) {
+            badge.innerHTML = CHECK_MARK;
+        }
+    }
+
     function draw(tile) {
         const badge = tile.querySelector(`.${BADGE}`);
         const count = counts.get(tile.dataset.id);
@@ -165,7 +187,7 @@
             return;
         }
 
-        if (count.missing === 0) {
+        if (count.missing === 0 && count.extraFiles === 0) {
             badge?.remove();
             setState(tile, null);
             const own = tile.querySelector('.countIndicator:not(.childCountIndicator)');
@@ -186,9 +208,7 @@
             place.appendChild(target);
         }
 
-        target.className = `indicator ${BADGE} ${BADGE}-${count.available > 0 ? 'some' : 'all'}`;
-        target.title = badgeText(count.available, count.missing);
-        setText(target, String(count.available + count.missing));
+        fill(target, count);
         setState(tile, 'counted');
     }
 
@@ -288,8 +308,8 @@
         }
 
         rememberEnabled(true);
-        for (const { Id, Available, Missing } of answer.Tiles) {
-            counts.set(Id, { available: Available, missing: Missing, time: Date.now(), round: askedRound });
+        for (const { Id, Available, Missing, ExtraFiles } of answer.Tiles) {
+            counts.set(Id, { available: Available, missing: Missing, extraFiles: ExtraFiles, time: Date.now(), round: askedRound });
         }
 
         redraw(ids);

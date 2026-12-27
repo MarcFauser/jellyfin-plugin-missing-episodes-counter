@@ -37,7 +37,7 @@ public sealed class ControllerTests : IDisposable
 
         var series = Add(TestLibrary.Series("show"), played: 8, total: 8);
 
-        Assert.Equal([new TileCount(series, 0, 6)], Ask(series.ToString("N")).Value!.Tiles);
+        Assert.Equal([new TileCount(series, 0, 6, 0)], Ask(series.ToString("N")).Value!.Tiles);
     }
 
     [Fact]
@@ -52,7 +52,45 @@ public sealed class ControllerTests : IDisposable
         var answer = Ask($"{season:N}, {emptySeason:D}").Value!;
 
         Assert.True(answer.Enabled);
-        Assert.Equal([new TileCount(season, 20, 2), new TileCount(emptySeason, 0, 0)], answer.Tiles);
+        Assert.Equal([new TileCount(season, 20, 2, 0), new TileCount(emptySeason, 0, 0, 0)], answer.Tiles);
+    }
+
+    /// <summary>Season 1 is there in 4K and in 1080p, with one episode missing in both.</summary>
+    [Fact]
+    public void AnEpisodeInTwoVersionsCountsOnce()
+    {
+        for (var number = 1; number <= 9; number++)
+        {
+            _library.AddFile("show", 1, number);
+            _library.AddFile("show", 1, number);
+        }
+
+        _library.AddMissing("show", 1, 10);
+        _library.AddMissing("show", 1, 10);
+        var series = Add(TestLibrary.Series("show"), played: 0, total: 18);
+
+        Assert.Equal([new TileCount(series, 9, 1, 9)], Ask(series.ToString("N")).Value!.Tiles);
+    }
+
+    [Fact]
+    public void NothingIsLeftWhenOneVersionIsWatched()
+    {
+        _library.AddFile("show", 1, 1, watchedBy: _library.User);
+        _library.AddFile("show", 1, 1);
+        var season = Add(TestLibrary.Season("show", 1), played: 1, total: 2);
+
+        Assert.Equal([new TileCount(season, 0, 0, 1)], Ask(season.ToString("N")).Value!.Tiles);
+    }
+
+    /// <summary>Jellyfin counts at another moment, and something can have been watched in between.</summary>
+    [Fact]
+    public void TheNumberNeverDropsBelowZero()
+    {
+        _library.AddFile("show", 1, 1);
+        _library.AddFile("show", 1, 1);
+        var season = Add(TestLibrary.Season("show", 1), played: 2, total: 2);
+
+        Assert.Equal([new TileCount(season, 0, 0, 0)], Ask(season.ToString("N")).Value!.Tiles);
     }
 
     [Fact]

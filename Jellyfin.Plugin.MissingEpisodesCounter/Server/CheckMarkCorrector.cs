@@ -121,7 +121,7 @@ internal sealed class CheckMarkCorrector(MissingEpisodeCounter counter, ILogger<
             return;
         }
 
-        var missing = counter.CountUnwatched(tiles.Select(entry => entry.Tile.SeriesKey), user);
+        var missing = counter.CountUnwatchedMissing(tiles.Select(entry => entry.Tile.SeriesKey), user);
         foreach (var (tile, data) in tiles)
         {
             if (missing.For(tile) > 0)

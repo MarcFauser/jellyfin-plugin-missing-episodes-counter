@@ -7,6 +7,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 is the Jellyfin line the plugin is for: **12.x** for Jellyfin 12. Every commit gets a version of
 its own, except the one that adds a finished release to `manifest.json`.
 
+## [12.1.0.0] - 2026-12-28
+
+### Changed
+- An episode counts once in the web interface, however many files it has. A series that is there in
+  4K and in 1080p under one tile showed twice as many episodes as it has, because Jellyfin counts the
+  files. Watched in one version is watched.
+- `GET /MissingEpisodesCounter/Counts` answers with `ExtraFiles` as well: how many files Jellyfin's
+  own number has on top.
+
+### Fixed
+- An episode whose last number is lower than its first is no longer taken for missing.
+
 ## [12.0.0.0] - 2026-12-27
 
 ### Added

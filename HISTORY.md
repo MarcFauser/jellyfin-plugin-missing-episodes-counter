@@ -2,6 +2,26 @@
 
 What this plugin does and how it was built. The versioned list of changes lives in CHANGELOG.md.
 
+## 2026-12-28 - An episode counts once
+
+A series can be there in 4K and in 1080p under one tile. Jellyfin then counts files, so 28 episodes
+showed as 56, while a missing episode counted once in any case. The two did not belong in one sum.
+
+- **Watched in one version is watched.** Jellyfin sees the versions within one folder that way
+  (`DescendantQueryHelper.IsPlayedBy`, v12.4), only not those in different folders. The other way
+  round the number would not go down after watching an episode.
+- **Jellyfin's number stays the base,** and the plugin only takes off the files that are too many. So
+  a series without such files keeps exactly the number it had, whatever Jellyfin counts there.
+- **By number, not by id.** Each version has the numbers 1 to n, also when they are sorted
+  differently, so the numbers together give the right count.
+- **A double episode still counts once,** as in Jellyfin. Next to a version with single files it
+  stands for its first number that is not watched yet.
+- **The badge is the plugin's own** for these series, in the colors of Jellyfin's. Writing the lower
+  number into Jellyfin's badge would show an old number there after a failed request.
+
+Only the web interface does this, and only for users who display missing episodes, like everything
+else about the numbers. Looking for such series takes 12 ms for a page of 100.
+
 ## 2026-12-27 - First version
 
 ### The problem

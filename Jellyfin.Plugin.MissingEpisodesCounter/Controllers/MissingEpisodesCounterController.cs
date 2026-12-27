@@ -125,14 +125,19 @@ public sealed class MissingEpisodesCounterController : ControllerBase
         }
 
         var counter = HttpContext.RequestServices.GetRequiredService<MissingEpisodeCounter>();
-        var missing = counter.CountUnwatched(tiles.Select(entry => entry.Tile.SeriesKey), user);
+        var seriesKeys = tiles.ConvertAll(entry => entry.Tile.SeriesKey);
+        var missing = counter.CountUnwatchedMissing(seriesKeys, user);
+        var extraFiles = counter.CountUnwatchedExtraFiles(seriesKeys, user);
 
-        // Folders without any episode file are left out of this answer.
-        var available = _libraryManager.GetPlayedAndTotalCountBatch(tiles.ConvertAll(entry => entry.Id), user);
+        // Jellyfin's own number, so a tile without extra files keeps exactly that one. Folders
+        // without any episode file are left out of this answer.
+        var files = _libraryManager.GetPlayedAndTotalCountBatch(tiles.ConvertAll(entry => entry.Id), user);
         return tiles.ConvertAll(entry =>
         {
-            var (played, total) = available.GetValueOrDefault(entry.Id);
-            return new TileCount(entry.Id, total - played, missing.For(entry.Tile));
+            var (played, total) = files.GetValueOrDefault(entry.Id);
+            var unwatched = total - played;
+            var extra = Math.Min(extraFiles.For(entry.Tile), unwatched);
+            return new TileCount(entry.Id, unwatched - extra, missing.For(entry.Tile), extra);
         });
     }
 }

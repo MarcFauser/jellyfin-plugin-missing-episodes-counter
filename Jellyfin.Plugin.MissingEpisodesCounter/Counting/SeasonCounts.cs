@@ -4,21 +4,21 @@ using System.Linq;
 namespace Jellyfin.Plugin.MissingEpisodesCounter.Counting;
 
 /// <summary>
-/// The unwatched missing episodes of some series, by season.
+/// One number for each season of some series.
 /// </summary>
-/// <param name="bySeason">The counts. Seasons without any are left out.</param>
-internal sealed class MissingEpisodeCounts(IReadOnlyDictionary<(string SeriesKey, int Season), int> bySeason)
+/// <param name="bySeason">The numbers. Seasons with nothing to count are left out.</param>
+internal sealed class SeasonCounts(IReadOnlyDictionary<(string SeriesKey, int Season), int> bySeason)
 {
     /// <summary>
-    /// Gets the result when nothing is missing.
+    /// Gets the result when there is nothing to count.
     /// </summary>
-    public static MissingEpisodeCounts None { get; } = new(new Dictionary<(string SeriesKey, int Season), int>());
+    public static SeasonCounts None { get; } = new(new Dictionary<(string SeriesKey, int Season), int>());
 
     /// <summary>
-    /// Gets the count for one tile.
+    /// Gets the number for one tile.
     /// </summary>
     /// <param name="tile">The season or series.</param>
-    /// <returns>How many of its missing episodes are unwatched.</returns>
+    /// <returns>The number of the season, or the sum of all seasons for a series.</returns>
     public int For(EpisodeTile tile)
     {
         return tile.SeasonNumber is { } season

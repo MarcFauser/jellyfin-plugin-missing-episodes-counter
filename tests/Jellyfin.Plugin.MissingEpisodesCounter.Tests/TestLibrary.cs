@@ -51,7 +51,7 @@ internal sealed class TestLibrary : IDbContextFactory<JellyfinDbContext>, IDispo
         ("get_BaseItemKindNames", _ => new Dictionary<BaseItemKind, string> { [BaseItemKind.Episode] = EpisodeType }));
 
     private IItemQueryHelpers QueryHelpers => Fake.Of<IItemQueryHelpers>(
-        (nameof(IItemQueryHelpers.ApplyAccessFiltering), args => ((IQueryable<BaseItemEntity>)args[1]!).Where(e => e.Id != Hidden)));
+        (nameof(IItemQueryHelpers.ApplyAccessFiltering), args => ((IQueryable<BaseItemEntity>)args[1]!).Where(e => e.Id != Hidden && e.PrimaryVersionId == null)));
 
     public static Series Series(string key) => new() { Id = Guid.NewGuid(), Name = key, PresentationUniqueKey = key };
 
@@ -66,11 +66,14 @@ internal sealed class TestLibrary : IDbContextFactory<JellyfinDbContext>, IDispo
     public Guid AddMissing(string series, int? season, int? number, string? tvdb = null, params User[] watchedBy)
         => Add(series, season, number, null, tvdb, true, null, watchedBy);
 
-    public Guid AddFile(string series, int? season, int? number, int? lastNumber = null, string? tvdb = null, Guid? primaryVersion = null)
-        => Add(series, season, number, lastNumber, tvdb, false, primaryVersion, []);
+    public Guid AddFile(string series, int? season, int? number, int? lastNumber = null, string? tvdb = null, Guid? primaryVersion = null, params User[] watchedBy)
+        => Add(series, season, number, lastNumber, tvdb, false, primaryVersion, watchedBy);
 
     public int Count(string series, int? season = null)
-        => Counter.CountUnwatched([series], User).For(new EpisodeTile(series, season));
+        => Counter.CountUnwatchedMissing([series], User).For(new EpisodeTile(series, season));
+
+    public int CountExtraFiles(string series, int? season = null)
+        => Counter.CountUnwatchedExtraFiles([series], User).For(new EpisodeTile(series, season));
 
     public void Dispose() => _connection.Dispose();
 

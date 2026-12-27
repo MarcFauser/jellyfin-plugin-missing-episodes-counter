@@ -12,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Jellyfin.Plugin.MissingEpisodesCounter.Counting;
 
 /// <summary>
-/// Reads the missing episodes of some series from Jellyfin's database and counts the unwatched ones.
+/// Reads the episodes of some series from Jellyfin's database and counts what Jellyfin's own number
+/// leaves out, the missing ones, and what it has too much, further files of the same episode.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -42,12 +43,12 @@ internal sealed class MissingEpisodeCounter(
     /// <param name="seriesKeys">The presentation keys of the series.</param>
     /// <param name="user">The user whose watched state and access rights apply.</param>
     /// <returns>The counts.</returns>
-    public MissingEpisodeCounts CountUnwatched(IEnumerable<string> seriesKeys, User user)
+    public SeasonCounts CountUnwatchedMissing(IEnumerable<string> seriesKeys, User user)
     {
         var requested = seriesKeys.Distinct(StringComparer.Ordinal).ToArray();
         if (requested.Length == 0)
         {
-            return MissingEpisodeCounts.None;
+            return SeasonCounts.None;
         }
 
         var episodeType = itemTypeLookup.BaseItemKindNames[BaseItemKind.Episode];
@@ -73,7 +74,7 @@ internal sealed class MissingEpisodeCounter(
         var affected = missing.Where(e => !e.Watched).Select(e => e.SeriesKey).Distinct(StringComparer.Ordinal).ToArray();
         if (affected.Length == 0)
         {
-            return MissingEpisodeCounts.None;
+            return SeasonCounts.None;
         }
 
         // Without the access filter: a file that is there is there, and an alternate version can be
@@ -91,13 +92,71 @@ internal sealed class MissingEpisodeCounter(
                 Data = EF.Functions.Like(e.Data!, "%\"" + LastNumberProperty + "\":%") ? e.Data : null
             })
             .AsEnumerable()
-            .Select(e => new AvailableEpisode(e.Id, e.SeriesKey, e.Season, e.Number, ReadLastNumber(e.Data) ?? e.Number))
+            .Select(e => new AvailableEpisode(e.Id, e.SeriesKey, e.Season, e.Number, ReadLastNumber(e.Data, e.Number)))
             .ToList();
 
         var missingIds = ProviderIdsOf(context, EpisodesOf(context, episodeType, affected).Where(e => e.IsVirtualItem));
         var availableIds = ProviderIdsOf(context, availableItems);
 
         return MissingEpisodeRules.CountUnwatched(missing, available, missingIds, availableIds);
+    }
+
+    /// <summary>
+    /// Counts how many files Jellyfin counts too many, because a series has the same episode more than once.
+    /// </summary>
+    /// <param name="seriesKeys">The presentation keys of the series.</param>
+    /// <param name="user">The user whose watched state and access rights apply.</param>
+    /// <returns>The counts.</returns>
+    public SeasonCounts CountUnwatchedExtraFiles(IEnumerable<string> seriesKeys, User user)
+    {
+        var requested = seriesKeys.Distinct(StringComparer.Ordinal).ToArray();
+        if (requested.Length == 0)
+        {
+            return SeasonCounts.None;
+        }
+
+        var episodeType = itemTypeLookup.BaseItemKindNames[BaseItemKind.Episode];
+        using var context = contextFactory.CreateDbContext();
+
+        // Most series have every episode once, so this is usually all there is to do.
+        var affected = EpisodesOf(context, episodeType, requested)
+            .Where(e => !e.IsVirtualItem)
+            .GroupBy(e => new { e.SeriesPresentationUniqueKey, e.ParentIndexNumber, e.IndexNumber })
+            .Where(files => files.Count() > 1)
+            .Select(files => files.Key.SeriesPresentationUniqueKey!)
+            .Distinct()
+            .ToArray();
+        if (affected.Length == 0)
+        {
+            return SeasonCounts.None;
+        }
+
+        var fileItems = EpisodesOf(context, episodeType, affected).Where(e => !e.IsVirtualItem);
+        var counted = queryHelpers.ApplyAccessFiltering(context, fileItems, new InternalItemsQuery(user))
+            .Select(e => e.Id)
+            .ToHashSet();
+
+        var userId = user.Id;
+        var files = fileItems
+            .Select(e => new
+            {
+                e.Id,
+                SeriesKey = e.SeriesPresentationUniqueKey!,
+                Season = e.ParentIndexNumber!.Value,
+                Number = e.IndexNumber!.Value,
+                Data = EF.Functions.Like(e.Data!, "%\"" + LastNumberProperty + "\":%") ? e.Data : null,
+                e.PrimaryVersionId,
+                Watched = e.UserData!.Any(u => u.UserId == userId && u.Played)
+            })
+            .AsEnumerable()
+            .Select(e => new EpisodeFile(
+                new AvailableEpisode(e.Id, e.SeriesKey, e.Season, e.Number, ReadLastNumber(e.Data, e.Number)),
+                e.PrimaryVersionId,
+                counted.Contains(e.Id),
+                e.Watched))
+            .ToList();
+
+        return ExtraFileRules.Count(files);
     }
 
     private static IQueryable<BaseItemEntity> EpisodesOf(JellyfinDbContext context, string episodeType, string[] seriesKeys)
@@ -119,16 +178,16 @@ internal sealed class MissingEpisodeCounter(
             .ToList();
     }
 
-    private static int? ReadLastNumber(string? data)
+    private static int ReadLastNumber(string? data, int firstNumber)
     {
         if (data is null)
         {
-            return null;
+            return firstNumber;
         }
 
         using var document = JsonDocument.Parse(data);
         return document.RootElement.TryGetProperty(LastNumberProperty, out var value) && value.TryGetInt32(out var number)
-            ? number
-            : null;
+            ? Math.Max(firstNumber, number)
+            : firstNumber;
     }
 }

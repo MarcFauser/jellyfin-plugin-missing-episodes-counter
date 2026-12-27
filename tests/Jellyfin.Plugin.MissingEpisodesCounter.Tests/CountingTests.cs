@@ -61,7 +61,7 @@ public sealed class CountingTests : IDisposable
         _library.AddMissing("second", 1, 1);
         _library.AddMissing("second", 1, 2);
 
-        var counts = _library.Counter.CountUnwatched(["first", "second", "third", "first"], _library.User);
+        var counts = _library.Counter.CountUnwatchedMissing(["first", "second", "third", "first"], _library.User);
 
         Assert.Equal(1, _library.Opened);
         Assert.Equal([1, 2, 0], new[] { "first", "second", "third" }.Select(key => counts.For(new EpisodeTile(key, null))));
@@ -170,7 +170,7 @@ public sealed class CountingTests : IDisposable
         _library.AddMissing("remastered", 1, 52, tvdb: "1002");
         _library.AddMissing("tv cut", 1, 41, tvdb: "1001");
 
-        var counts = _library.Counter.CountUnwatched(["remastered", "tv cut"], _library.User);
+        var counts = _library.Counter.CountUnwatchedMissing(["remastered", "tv cut"], _library.User);
 
         Assert.Equal(1, counts.For(new EpisodeTile("remastered", 1)));
         Assert.Equal(1, counts.For(new EpisodeTile("tv cut", 1)));
@@ -218,7 +218,7 @@ public sealed class CountingTests : IDisposable
     [Fact]
     public void NothingAskedForNeedsNoDatabase()
     {
-        Assert.Equal(0, _library.Counter.CountUnwatched([], _library.User).For(new EpisodeTile("show", null)));
+        Assert.Equal(0, _library.Counter.CountUnwatchedMissing([], _library.User).For(new EpisodeTile("show", null)));
         Assert.Equal(0, _library.Opened);
     }
 

@@ -21,6 +21,9 @@ The number is that of all unwatched episodes: available, missing and announced o
 orange or red circle says how many are which: "20 available, 196 missing", in German "20 da, 196
 fehlen".
 
+An episode counts once, even if it is there in several versions under one tile, for example in 4K and
+in 1080p, where Jellyfin counts the files. Watched in one version is watched.
+
 A missing episode that is marked as watched counts as watched. That is the way out when a database
 lists an episode that does not exist in a release.
 
@@ -32,7 +35,7 @@ affected. For everybody else nothing changes.
 | | Check mark | Number and color |
 |---|---|---|
 | Web interface, and apps that load it from the server | corrected | yes |
-| Apps with an interface of their own (Android TV, Swiftfin, Infuse) | corrected | Jellyfin's number of available episodes, as before |
+| Apps with an interface of their own (Android TV, Swiftfin, Infuse) | corrected | Jellyfin's number of available files, as before |
 
 ## What counts as missing
 
@@ -46,6 +49,9 @@ An entry Jellyfin has for an episode without a file, except when the episode is 
 A series spread over several folders has the same missing episode once in each of them. It counts
 once.
 
+Versions of a series that have a tile of their own are counted on their own: what one of them has
+can be missing in the other. Under one tile, only what no version has is missing.
+
 ## What to know
 
 - "Mark as watched" on a season or series also marks its missing episodes, but not the announced
@@ -53,6 +59,8 @@ once.
   therefore does not appear, and the button on the page keeps offering "mark as watched".
 - Only what is shown changes. The filters "Played" and "Unplayed", Next Up and the database work as
   before.
+- When every episode is watched in one version but not in the other, the tile shows the check mark,
+  while the page behind it still offers "mark as watched". Jellyfin keeps the watched state per file.
 - Collections are not covered, only seasons and series.
 
 ## How it works
@@ -93,7 +101,7 @@ without it.
 |---|---|
 | `GET /Plugins` (administrator) | "Missing Episodes Counter", status `Active` |
 | `GET /web/` | contains `MissingEpisodesCounter/client.js` |
-| `GET /MissingEpisodesCounter/Counts?ids=<id of a season>` (signed in) | `Enabled`, and `Available` and `Missing` for the season |
+| `GET /MissingEpisodesCounter/Counts?ids=<id of a season>` (signed in) | `Enabled`, and `Available`, `Missing` and `ExtraFiles` for the season |
 
 An administrator or an API key can add `&userId=<id>` to get the counts of another user.
 
