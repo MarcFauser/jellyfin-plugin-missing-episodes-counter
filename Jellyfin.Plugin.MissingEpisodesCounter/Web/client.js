@@ -1,0 +1,342 @@
+/*
+ * Missing Episodes Counter: the part in the web interface.
+ *
+ * Seasons and series with unwatched missing episodes get a badge of their own: the number of all
+ * unwatched episodes, orange when some of them are there, red when none is. Everywhere else
+ * Jellyfin's badge stays, only that it shows the number instead of "99+".
+ *
+ * Nothing of Jellyfin's is removed or rebuilt, only hidden by a style. Some pages are drawn by
+ * React, which fails when an element it made is gone. If this script stops working, the page looks
+ * as it does without the plugin.
+ */
+(function () {
+    'use strict';
+
+    const TILES = ['Series', 'Season']
+        .flatMap(type => [`.card[data-id][data-type="${type}"]`, `.listItem[data-id][data-type="${type}"]`])
+        .join(',');
+
+    const STATE = 'data-missing-episodes';  // on a tile: "pending" or "counted"
+    const BADGE = 'missingEpisodesBadge';
+
+    const IDS_PER_REQUEST = 100;        // 33 characters each; the server refuses request lines over 8 KB
+    const MAX_AGE_MS = 60 * 1000;       // live messages normally renew the counts, this is for when none arrive
+    const RETRY_MS = 15 * 1000;         // after a failed request
+    const DISABLED_MS = 5 * 60 * 1000;  // for users who do not display missing episodes
+    const PENDING_MS = 1500;            // a badge is never held back longer than this
+    const MESSAGE_DELAY_MS = 150;       // live messages come in bursts
+
+    const TEXTS = {
+        en: (available, missing) => `${available} available, ${missing} missing`,
+        de: (available, missing) => `${available} da, ${missing} fehlen`
+    };
+
+    const STYLES = `
+        [${STATE}="pending"] :is(.countIndicator, .playedIndicator):not(.${BADGE}) { visibility: hidden; }
+        [${STATE}="counted"] :is(.countIndicator, .playedIndicator):not(.${BADGE}) { display: none !important; }
+        .${BADGE} {
+            box-sizing: border-box;
+            width: auto;
+            min-width: 2em;
+            margin: 0 !important;
+            padding: 0 0.3em;
+            color: #fff;
+            font-size: 88%;
+            box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12), 0 3px 1px -2px rgba(0, 0, 0, 0.2);
+        }
+        .${BADGE}-some { background: #c65d00; }
+        .${BADGE}-all { background: #c33; }
+    `;
+
+    /** @type {Map<string, {available: number, missing: number, time: number, round: number}>} */
+    const counts = new Map();
+    const wanted = new Set();
+    const requested = new Set();
+
+    let client = null;       // the ApiClient the counts belong to
+    let userId = null;
+    let unsubscribe = null;
+    let round = 0;           // goes up with every live message; counts from earlier rounds are asked for again
+    let askAgainAt = 0;
+    let timer = 0;
+
+    function enabledKey() {
+        return `missingEpisodesCounter-enabled-${userId}`;
+    }
+
+    /** Whether this user is known to display missing episodes. Only then is a badge held back. */
+    function isKnownEnabled() {
+        try {
+            return localStorage.getItem(enabledKey()) === '1';
+        } catch {
+            return false;
+        }
+    }
+
+    function rememberEnabled(enabled) {
+        try {
+            if (enabled) {
+                localStorage.setItem(enabledKey(), '1');
+            } else {
+                localStorage.removeItem(enabledKey());
+            }
+        } catch {
+            // No storage: the numbers of the first page change visibly, nothing else.
+        }
+    }
+
+    /** Follows whoever is signed in. Returns whether anybody is. */
+    function connect() {
+        const current = window.ApiClient;
+        const currentUserId = current?.getCurrentUserId?.();
+        if (!currentUserId || !current.accessToken()) {
+            return false;
+        }
+
+        if (current !== client || currentUserId !== userId) {
+            unsubscribe?.();
+            client = current;
+            userId = currentUserId;
+            counts.clear();
+            wanted.clear();
+            requested.clear();
+            askAgainAt = 0;
+            unsubscribe = client.subscribe?.(['UserDataChanged', 'LibraryChanged'], onLiveMessage) ?? null;
+        }
+
+        return true;
+    }
+
+    function onLiveMessage() {
+        round++;
+        update(document.querySelectorAll(TILES), MESSAGE_DELAY_MS);
+    }
+
+    function isCurrent(count) {
+        return count.round === round && Date.now() - count.time < MAX_AGE_MS;
+    }
+
+    function badgeText(available, missing) {
+        const language = (document.documentElement.lang || 'en').slice(0, 2).toLowerCase();
+        return (TEXTS[language] ?? TEXTS.en)(available, missing);
+    }
+
+    /** Where the badge goes: Jellyfin's own place for it, or the same element Jellyfin would make. */
+    function badgePlace(tile) {
+        const isCard = tile.classList.contains('card');
+        const name = isCard ? 'cardIndicators' : 'listItemIndicators';
+        const place = tile.querySelector(`.${name}`);
+        if (place) {
+            return place;
+        }
+
+        const image = tile.querySelector(isCard ? '.cardImageContainer' : '.listItemImage');
+        if (!image) {
+            return null;
+        }
+
+        const created = document.createElement('div');
+        created.className = isCard ? name : `indicators ${name}`;
+        image.appendChild(created);
+        return created;
+    }
+
+    function setState(tile, state) {
+        if (state === null) {
+            tile.removeAttribute(STATE);
+        } else if (tile.getAttribute(STATE) !== state) {
+            tile.setAttribute(STATE, state);
+        }
+    }
+
+    function setText(element, text) {
+        if (element.textContent !== text) {
+            element.textContent = text;
+        }
+    }
+
+    function draw(tile) {
+        const badge = tile.querySelector(`.${BADGE}`);
+        const count = counts.get(tile.dataset.id);
+
+        if (!count) {
+            badge?.remove();
+            setState(tile, isKnownEnabled() && Date.now() >= askAgainAt ? 'pending' : null);
+            return;
+        }
+
+        if (count.missing === 0) {
+            badge?.remove();
+            setState(tile, null);
+            const own = tile.querySelector('.countIndicator:not(.childCountIndicator)');
+            if (own && count.available >= 100) {
+                setText(own, String(count.available));
+            }
+
+            return;
+        }
+
+        const target = badge ?? document.createElement('div');
+        if (!badge) {
+            const place = badgePlace(tile);
+            if (!place) {
+                return;
+            }
+
+            place.appendChild(target);
+        }
+
+        target.className = `indicator ${BADGE} ${BADGE}-${count.available > 0 ? 'some' : 'all'}`;
+        target.title = badgeText(count.available, count.missing);
+        setText(target, String(count.available + count.missing));
+        setState(tile, 'counted');
+    }
+
+    /** Whether a tile belongs to the server the counts come from. Ids of another one mean nothing here. */
+    function isOwn(tile) {
+        return !tile.dataset.serverid || tile.dataset.serverid === client.serverId();
+    }
+
+    function update(tiles, delay = 0) {
+        if (!connect()) {
+            return;
+        }
+
+        for (const tile of [...tiles].filter(isOwn)) {
+            draw(tile);
+
+            const count = counts.get(tile.dataset.id);
+            if (!count || !isCurrent(count)) {
+                wanted.add(tile.dataset.id);
+            }
+        }
+
+        // What was just drawn needs no second look.
+        observer.takeRecords();
+
+        if (wanted.size && !timer) {
+            timer = setTimeout(request, Math.max(delay, askAgainAt - Date.now()));
+        }
+    }
+
+    function redraw(ids) {
+        for (const tile of document.querySelectorAll(TILES)) {
+            if (ids.has(tile.dataset.id) && isOwn(tile)) {
+                draw(tile);
+            }
+        }
+
+        observer.takeRecords();
+    }
+
+    function release(ids) {
+        for (const tile of document.querySelectorAll(`[${STATE}="pending"]`)) {
+            if (ids.has(tile.dataset.id)) {
+                setState(tile, null);
+            }
+        }
+    }
+
+    function request() {
+        timer = 0;
+        if (!connect()) {
+            wanted.clear();
+            return;
+        }
+
+        const ids = [...wanted].filter(id => !requested.has(id));
+        wanted.clear();
+        for (let start = 0; start < ids.length; start += IDS_PER_REQUEST) {
+            requestCounts(new Set(ids.slice(start, start + IDS_PER_REQUEST)));
+        }
+    }
+
+    async function requestCounts(ids) {
+        const askedClient = client;
+        const askedUserId = userId;
+        const askedRound = round;
+
+        ids.forEach(id => requested.add(id));
+        const patience = setTimeout(() => release(ids), PENDING_MS);
+
+        let answer = null;
+        try {
+            answer = await askedClient.getJSON(askedClient.getUrl('MissingEpisodesCounter/Counts', { ids: [...ids].join(',') }));
+        } catch (error) {
+            console.warn('[Missing Episodes Counter] No counts, the numbers stay as they are.', error);
+        }
+
+        clearTimeout(patience);
+
+        // Somebody else has signed in meanwhile.
+        if (askedClient !== client || askedUserId !== userId) {
+            return;
+        }
+
+        ids.forEach(id => requested.delete(id));
+
+        if (!answer?.Enabled) {
+            if (answer) {
+                rememberEnabled(false);
+                counts.clear();
+            }
+
+            askAgainAt = Date.now() + (answer ? DISABLED_MS : RETRY_MS);
+            release(ids);
+            redraw(ids);
+            return;
+        }
+
+        rememberEnabled(true);
+        for (const { Id, Available, Missing } of answer.Tiles) {
+            counts.set(Id, { available: Available, missing: Missing, time: Date.now(), round: askedRound });
+        }
+
+        redraw(ids);
+        release(ids);
+
+        // A live message came in while the request was under way.
+        if (askedRound !== round) {
+            update(document.querySelectorAll(TILES));
+        }
+    }
+
+    const observer = new MutationObserver(records => {
+        const tiles = new Set();
+        for (const { target, addedNodes } of records) {
+            const element = target.nodeType === Node.ELEMENT_NODE ? target : target.parentElement;
+            const tile = element?.closest(TILES);
+            if (tile) {
+                tiles.add(tile);
+            }
+
+            for (const node of addedNodes) {
+                if (node.nodeType === Node.ELEMENT_NODE) {
+                    if (node.matches(TILES)) {
+                        tiles.add(node);
+                    }
+
+                    node.querySelectorAll(TILES).forEach(found => tiles.add(found));
+                }
+            }
+        }
+
+        if (tiles.size) {
+            update(tiles);
+        }
+    });
+
+    const styles = document.createElement('style');
+    styles.textContent = STYLES;
+    document.head.appendChild(styles);
+
+    observer.observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ['data-id']
+    });
+
+    update(document.querySelectorAll(TILES));
+})();

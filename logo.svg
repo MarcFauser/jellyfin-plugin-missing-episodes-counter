@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t d">
+  <title id="t">Missing Episodes Counter</title>
+  <desc id="d">A row of episodes, two there and one missing, with an orange circle that counts the missing one as well.</desc>
+  <rect width="256" height="256" rx="56" fill="#0E1116"/>
+  <rect x="34" y="70" width="152" height="40" rx="12" fill="#00A4DC"/>
+  <rect x="34" y="124" width="152" height="40" rx="12" fill="#00A4DC"/>
+  <rect x="36" y="180" width="148" height="36" rx="11" fill="none" stroke="#7D8590" stroke-width="5" stroke-dasharray="13 9"/>
+  <path d="M52 80 L70 90 L52 100 Z M52 134 L70 144 L52 154 Z" fill="#0E1116"/>
+  <circle cx="186" cy="76" r="50" fill="#0E1116"/>
+  <circle cx="186" cy="76" r="42" fill="#C65D00"/>
+  <path d="M170 56 H200 L184 74 C196 73 203 80 203 88 C203 98 194 104 184 104 C177 104 171 101 167 96" fill="none" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
