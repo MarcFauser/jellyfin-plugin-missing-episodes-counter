@@ -1,0 +1,21 @@
+[
+  {
+    "guid": "c41b7c50-5207-4c00-9739-03c8bdbbb972",
+    "name": "Missing Episodes Counter",
+    "overview": "Counts missing episodes as unwatched.",
+    "description": "For users who display missing episodes: a season or series gets its check mark only when every episode is watched, missing and announced ones included. The web interface shows the number of all of them, blue when they are all there, orange when some are missing and red when all of them are. Installed means on.",
+    "owner": "Marc Fauser",
+    "category": "MoviesAndShows",
+    "imageUrl": "https://raw.githubusercontent.com/MarcFauser/jellyfin-plugin-missing-episodes-counter/main/logo.svg",
+    "versions": [
+      {
+        "version": "12.0.0.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/MarcFauser/jellyfin-plugin-missing-episodes-counter/releases/download/v12.0.0.0/Jellyfin.Plugin.MissingEpisodesCounter_12.0.0.0.zip",
+        "checksum": "09f2a5de82f398e9b69e3c6f87f86231",
+        "changelog": "First version. Seasons and series get their check mark only when every episode is watched, missing and announced ones included. The web interface shows the number of all unwatched episodes: blue when they are all there, orange when some are missing, red when all of them are. For users who display missing episodes.",
+        "timestamp": "2026-12-27T22:53:17Z"
+      }
+    ]
+  }
+]
