@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/MarcFauser/jellyfin-plugin-missing-episodes-counter/main/logo.svg",
     "versions": [
       {
+        "version": "12.1.0.0",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/MarcFauser/jellyfin-plugin-missing-episodes-counter/releases/download/v12.1.0.0/Jellyfin.Plugin.MissingEpisodesCounter_12.1.0.0.zip",
+        "checksum": "115fb7166aec4d0371551492c18598b3",
+        "changelog": "An episode counts once in the web interface, however many files it has, for example in 4K and in 1080p under one tile. Watched in one version is watched.",
+        "timestamp": "2026-12-27T23:32:32Z"
+      },
+      {
         "version": "12.0.0.0",
         "targetAbi": "12.0.0.0",
         "sourceUrl": "https://github.com/MarcFauser/jellyfin-plugin-missing-episodes-counter/releases/download/v12.0.0.0/Jellyfin.Plugin.MissingEpisodesCounter_12.0.0.0.zip",
