@@ -22,13 +22,15 @@ orange or red circle says how many are which: "20 available, 196 missing", in Ge
 fehlen".
 
 An episode counts once, even if it is there in several versions under one tile, for example in 4K and
-in 1080p, where Jellyfin counts the files. Watched in one version is watched.
+in 1080p, where Jellyfin counts the files. Watched in one version is watched. This holds for every
+user.
 
 A missing episode that is marked as watched counts as watched. That is the way out when a database
 lists an episode that does not exist in a release.
 
-Only users with "Display missing episodes within seasons" switched on (user menu > Display) are
-affected. For everybody else nothing changes.
+Everything about missing episodes is only for users with "Display missing episodes within seasons"
+switched on (user menu > Display). For everybody else an episode counts once, and nothing else
+changes.
 
 ### In the apps
 
@@ -108,7 +110,8 @@ An administrator or an API key can add `&userId=<id>` to get the counts of anoth
 ### Updating
 
 The server does not update the plugin by itself (`autoUpdate` is off). A new version appears in the
-plugin list and is installed there by hand, followed by a restart.
+plugin list and is installed there by hand, followed by a restart. A page that was open meanwhile
+keeps the old script until it is reloaded.
 
 ### Removing
 

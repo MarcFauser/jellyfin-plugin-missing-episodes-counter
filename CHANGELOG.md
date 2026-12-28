@@ -7,6 +7,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 is the Jellyfin line the plugin is for: **12.x** for Jellyfin 12. Every commit gets a version of
 its own, except the one that adds a finished release to `manifest.json`.
 
+## [12.2.0.0] - 2026-12-28
+
+### Changed
+- An episode with several files counts once for every user, not only for those who display missing
+  episodes. For the others that is the only thing the plugin changes.
+
+### Fixed
+- The badge of a series with several versions always has the colors of the theme. Until now that
+  depended on the order in which the styles were loaded.
+- A live message can no longer change or remove the badge of such a series.
+
 ## [12.1.0.0] - 2026-12-28
 
 ### Changed

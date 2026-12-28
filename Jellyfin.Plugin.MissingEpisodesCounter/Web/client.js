@@ -6,6 +6,9 @@
  * episode in more than one file get one as well, in Jellyfin's blue, because Jellyfin counts the
  * files. Everywhere else Jellyfin's badge stays, only that it shows the number instead of "99+".
  *
+ * Users who do not display missing episodes only get the second of these: an episode counts once
+ * for everybody.
+ *
  * Nothing of Jellyfin's is removed or rebuilt, only hidden by a style. Some pages are drawn by
  * React, which fails when an element it made is gone. If this script stops working, the page looks
  * as it does without the plugin.
@@ -23,7 +26,6 @@
     const IDS_PER_REQUEST = 100;        // 33 characters each; the server refuses request lines over 8 KB
     const MAX_AGE_MS = 60 * 1000;       // live messages normally renew the counts, this is for when none arrive
     const RETRY_MS = 15 * 1000;         // after a failed request
-    const DISABLED_MS = 5 * 60 * 1000;  // for users who do not display missing episodes
     const PENDING_MS = 1500;            // a badge is never held back longer than this
     const MESSAGE_DELAY_MS = 150;       // live messages come in bursts
 
@@ -44,13 +46,12 @@
             min-width: 2em;
             margin: 0 !important;
             padding: 0 0.3em;
-            color: #fff;
             font-size: 88%;
             box-shadow: 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12), 0 3px 1px -2px rgba(0, 0, 0, 0.2);
         }
-        .${BADGE}-some { background: #c65d00; }
-        .${BADGE}-all { background: #c33; }
-        .${BADGE}.playedIndicator { padding: 0; font-size: 80%; }
+        .${BADGE}-some { background: #c65d00; color: #fff; }
+        .${BADGE}-all { background: #c33; color: #fff; }
+        .${BADGE}-watched { padding: 0; font-size: 80%; }
         .${BADGE} svg { width: 1.6em; height: 1.6em; font-size: 1em; }
     `;
 
@@ -64,6 +65,7 @@
     let unsubscribe = null;
     let round = 0;           // goes up with every live message; counts from earlier rounds are asked for again
     let askAgainAt = 0;
+    let showsMissing = false; // whether the user displays missing episodes
     let timer = 0;
 
     function enabledKey() {
@@ -161,12 +163,17 @@
         }
     }
 
-    /** Fills the badge. Without a missing episode it looks like Jellyfin's own, in the colors of the theme. */
+    /**
+     * Fills the badge. Without a missing episode it looks like Jellyfin's own. Every theme colors
+     * fullSyncIndicator the same as countIndicator and playedIndicator, and those two names have to
+     * stay Jellyfin's: it looks for them on the tile when a live message arrives, and writes into
+     * what it finds.
+     */
     function fill(badge, { available, missing }) {
         const unwatched = available + missing;
         const kinds = missing > 0
             ? [`${BADGE}-${available > 0 ? 'some' : 'all'}`]
-            : [unwatched > 0 ? 'countIndicator' : 'playedIndicator'];
+            : ['fullSyncIndicator', ...(unwatched > 0 ? [] : [`${BADGE}-watched`])];
 
         badge.className = ['indicator', BADGE, ...kinds].join(' ');
         badge.title = missing > 0 ? badgeText(available, missing) : '';
@@ -191,7 +198,7 @@
             badge?.remove();
             setState(tile, null);
             const own = tile.querySelector('.countIndicator:not(.childCountIndicator)');
-            if (own && count.available >= 100) {
+            if (own && showsMissing && count.available >= 100) {
                 setText(own, String(count.available));
             }
 
@@ -295,19 +302,15 @@
 
         ids.forEach(id => requested.delete(id));
 
-        if (!answer?.Enabled) {
-            if (answer) {
-                rememberEnabled(false);
-                counts.clear();
-            }
-
-            askAgainAt = Date.now() + (answer ? DISABLED_MS : RETRY_MS);
+        if (!answer) {
+            askAgainAt = Date.now() + RETRY_MS;
             release(ids);
             redraw(ids);
             return;
         }
 
-        rememberEnabled(true);
+        showsMissing = answer.Enabled;
+        rememberEnabled(showsMissing);
         for (const { Id, Available, Missing, ExtraFiles } of answer.Tiles) {
             counts.set(Id, { available: Available, missing: Missing, extraFiles: ExtraFiles, time: Date.now(), round: askedRound });
         }

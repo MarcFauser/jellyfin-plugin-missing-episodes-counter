@@ -87,9 +87,7 @@ public sealed class MissingEpisodesCounterController : ControllerBase
             return BadRequest("There is no user to count for.");
         }
 
-        return user.DisplayMissingEpisodes
-            ? new TileCounts(true, Count(itemIds, user))
-            : new TileCounts(false, []);
+        return new TileCounts(user.DisplayMissingEpisodes, Count(itemIds, user));
     }
 
     /// <summary>
@@ -126,7 +124,7 @@ public sealed class MissingEpisodesCounterController : ControllerBase
 
         var counter = HttpContext.RequestServices.GetRequiredService<MissingEpisodeCounter>();
         var seriesKeys = tiles.ConvertAll(entry => entry.Tile.SeriesKey);
-        var missing = counter.CountUnwatchedMissing(seriesKeys, user);
+        var missing = user.DisplayMissingEpisodes ? counter.CountUnwatchedMissing(seriesKeys, user) : SeasonCounts.None;
         var extraFiles = counter.CountUnwatchedExtraFiles(seriesKeys, user);
 
         // Jellyfin's own number, so a tile without extra files keeps exactly that one. Folders

@@ -102,15 +102,28 @@ public sealed class ControllerTests : IDisposable
     }
 
     [Fact]
-    public void AUserWhoHidesMissingEpisodesGetsNoCounts()
+    public void ForAUserWhoHidesMissingEpisodesNoneIsMissing()
     {
         _library.User.DisplayMissingEpisodes = false;
         _library.AddMissing("show", 1, 1);
+        var series = Add(TestLibrary.Series("show"), played: 1, total: 5);
 
-        var answer = Ask(Add(TestLibrary.Series("show")).ToString("N")).Value!;
+        var answer = Ask(series.ToString("N")).Value!;
 
         Assert.False(answer.Enabled);
-        Assert.Empty(answer.Tiles);
+        Assert.Equal([new TileCount(series, 4, 0, 0)], answer.Tiles);
+    }
+
+    [Fact]
+    public void AnEpisodeCountsOnceForAUserWhoHidesMissingEpisodesToo()
+    {
+        _library.User.DisplayMissingEpisodes = false;
+        _library.AddFile("show", 1, 1);
+        _library.AddFile("show", 1, 1);
+        _library.AddMissing("show", 1, 2);
+        var season = Add(TestLibrary.Season("show", 1), played: 0, total: 2);
+
+        Assert.Equal([new TileCount(season, 1, 0, 1)], Ask(season.ToString("N")).Value!.Tiles);
     }
 
     [Fact]

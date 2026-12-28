@@ -17,10 +17,15 @@ showed as 56, while a missing episode counted once in any case. The two did not 
 - **A double episode still counts once,** as in Jellyfin. Next to a version with single files it
   stands for its first number that is not watched yet.
 - **The badge is the plugin's own** for these series, in the colors of Jellyfin's. Writing the lower
-  number into Jellyfin's badge would show an old number there after a failed request.
+  number into Jellyfin's badge would show an old number there after a failed request. It does not use
+  the class names of Jellyfin's badge: `cardBuilder.updateUserData` looks for those on the tile and
+  writes into the first one it finds.
 
-Only the web interface does this, and only for users who display missing episodes, like everything
-else about the numbers. Looking for such series takes 12 ms for a page of 100.
+Only the web interface does this. Looking for such series takes 12 ms for a page of 100.
+
+Version 12.1 did it only for users who display missing episodes, like everything else. The same
+series then had 28 episodes in one account and 56 in another, which looked like an old script in the
+browser's cache. Since 12.2 it holds for every user: it has nothing to do with missing episodes.
 
 ## 2026-12-27 - First version
 
